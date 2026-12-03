@@ -161,7 +161,16 @@ def test_list_history_candidates_same_prompt_platform(db_session, monkeypatch) -
         answer_content=None,
         raw_result_json={},
     )
-    src_task.subtasks = [src, mobile, chained]
+    unranked = [
+        GeoMonitorSubtask(
+            subtask_id=f"st-unranked-{index}", task_id="task-src",
+            platform="doubao", mode="standard", prompt="同词问题",
+            status="completed", answer_content="有正文但没有有效品牌排名",
+            mention_position=rank, raw_result_json={"source": "remote"},
+        )
+        for index, rank in enumerate([None, 0, -1])
+    ]
+    src_task.subtasks = [src, mobile, chained, *unranked]
     dst_task.subtasks = [dst]
     db_session.add_all([src_task, dst_task])
     db_session.commit()
@@ -234,6 +243,16 @@ def test_list_history_candidates_keeps_earliest_30(db_session, monkeypatch) -> N
         answer_content=None,
         raw_result_json={},
     )
+    # 无排名的更早场次不能占用最多30条候选的名额。
+    sources[:10] = [
+        GeoMonitorSubtask(
+            subtask_id=f"st-many-{i:02d}", task_id="task-many", platform="doubao",
+            mode="standard", prompt="批量历史问法", status="completed",
+            answer_content="无排名正文", mention_position=None, raw_result_json={},
+            remote_time=base_ms + i * 3600_000, updated_at=base,
+        )
+        for i in range(10)
+    ]
     task.subtasks = sources
     dst_task.subtasks = [dst]
     db_session.add_all([task, dst_task])
@@ -243,8 +262,8 @@ def test_list_history_candidates_keeps_earliest_30(db_session, monkeypatch) -> N
         db_session, subtask_id="st-many-dst", current=_platform_current()
     )
     assert len(items) == 30
-    assert [row["subtask_id"] for row in items] == [f"st-many-{i:02d}" for i in range(30)]
-    assert items[0]["remote_time"] == base_ms
+    assert [row["subtask_id"] for row in items] == [f"st-many-{i:02d}" for i in range(10, 40)]
+    assert items[0]["remote_time"] == base_ms + 10 * 3600_000
 
 
 def test_reuse_history_copies_content_and_keeps_ops_meta(db_session, monkeypatch) -> None:

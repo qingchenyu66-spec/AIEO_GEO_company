@@ -1767,7 +1767,7 @@ def list_snapshot_backfill_history_candidates(
     current: CurrentSession,
     limit: int = _REUSE_HISTORY_CANDIDATE_LIMIT,
 ) -> list[dict[str, Any]]:
-    """同企业、同平台码、同问法的历史成功场次（有正文）；排除自身与「复用链」源。
+    """同企业、同平台码、同问法且品牌排名为正整数的历史场次（有正文）。
 
     2026-09-07 - PC/手机平台码分开：doubao 不可见 doubao_mobile 历史
     2026-09-07 - 候选列表太慢：只取轻字段 + 正文截断，不做排期/品牌二次查询
@@ -1816,6 +1816,7 @@ def list_snapshot_backfill_history_candidates(
             GeoMonitorSubtask.platform == platform,
             GeoMonitorSubtask.prompt == prompt,
             GeoMonitorSubtask.subtask_id != target.subtask_id,
+            GeoMonitorSubtask.mention_position > 0,
             GeoMonitorSubtask.answer_content.is_not(None),
             GeoMonitorSubtask.answer_content != "",
             # 2026-09-08 - 历史复用按 purpose 隔离，避免日常/品牌词串快照

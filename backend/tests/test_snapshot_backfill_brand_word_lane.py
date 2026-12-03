@@ -97,11 +97,13 @@ def test_history_candidates_scoped_by_purpose(db, monkeypatch):
     _geo_task, geo_ok = _mk_task_subtask(db, tenant_id=tenant.id, purpose="geo", prompt=prompt, platform=platform)
     geo_ok.status = "completed"
     geo_ok.answer_content = "geo answer body"
+    geo_ok.mention_position = 1
     geo_ok.error_message = None
     bw_task, bw_target = _mk_task_subtask(db, tenant_id=tenant.id, purpose="brand_word", prompt=prompt, platform=platform)
     _bw_ok_task, bw_ok = _mk_task_subtask(db, tenant_id=tenant.id, purpose="brand_word", prompt=prompt, platform=platform)
     bw_ok.status = "completed"
     bw_ok.answer_content = "brand word answer"
+    bw_ok.mention_position = 1
     bw_ok.error_message = None
     db.flush()
 
