@@ -625,7 +625,7 @@
             <button type="button" class="btn ghost file-pick" id="filePick">上传资料</button>
             <span class="file-name" id="fileName">未选择文件</span>
           </div>
-          <div class="filehint" id="filehint">支持 Word、PPT、PDF、网页、Excel、TXT、MD、CSV、RTF、JPG、PNG（含中英文 OCR）；单文件10MB，文档最多30页</div>
+          <div class="filehint" id="filehint">支持 Word、PPT、PDF、网页、Excel、TXT、MD、CSV、RTF、JPG、PNG（含中英文 OCR）；单文件30MB，文档最多30页</div>
         </div>
         <div class="field">
           <label for="task">任务类型</label>
@@ -1085,7 +1085,7 @@
     nameEl.classList.add("has-file");
     $("filehint").textContent = "正在读取 " + f.name + " ...";
     try {
-      if (f.size > 10 * 1024 * 1024) throw new Error("文件超过10MB，请压缩或拆分后上传");
+      if (f.size > 30 * 1024 * 1024) throw new Error("文件超过30MB，请压缩或拆分后上传");
       const b64 = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result).split(",")[1]);

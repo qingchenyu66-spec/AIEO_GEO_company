@@ -32,3 +32,26 @@ def test_html_only_extracts_visible_text():
 def test_invalid_upload_reports_error(name, data):
     with pytest.raises(ValueError):
         reader().read_upload(name, data)
+
+
+@pytest.mark.parametrize("size", [10 * 1024 * 1024 + 1, 30 * 1024 * 1024])
+def test_upload_accepts_files_up_to_30mb(size, monkeypatch):
+    from unittest.mock import Mock
+
+    module = reader()
+    assert module.MAX_FILE_BYTES == 30 * 1024 * 1024
+
+    def parser_process(args, **kwargs):
+        Path(args[-1]).write_text("解析结果", encoding="utf-8")
+        process = Mock()
+        process.wait.return_value = 0
+        return process
+
+    monkeypatch.setattr(module.subprocess, "Popen", parser_process)
+    assert module.read_upload("large.txt", base64.b64encode(b"a" * size).decode()) == "解析结果"
+
+
+def test_upload_rejects_over_30mb():
+    module = reader()
+    with pytest.raises(ValueError, match="30MB"):
+        module.read_upload("large.txt", base64.b64encode(b"a" * (30 * 1024 * 1024 + 1)).decode())

@@ -11,7 +11,7 @@ import threading
 import zipfile
 from html.parser import HTMLParser
 
-MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_FILE_BYTES = 30 * 1024 * 1024
 MAX_TEXT_CHARS = 200_000
 MAX_PAGES = 30
 FORMATS = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".pdf",
@@ -25,13 +25,13 @@ def read_upload(filename, encoded):
     if suffix not in FORMATS:
         raise ValueError("不支持该文件格式，请选择页面列出的格式。")
     if not isinstance(encoded, str) or len(encoded) > (MAX_FILE_BYTES * 4 // 3 + 8):
-        raise ValueError("文件超过10MB，请压缩或拆分后上传。")
+        raise ValueError("文件超过30MB，请压缩或拆分后上传。")
     try:
         data = base64.b64decode(encoded, validate=True)
     except (ValueError, TypeError):
         raise ValueError("文件数据无效，请重新选择文件。") from None
     if not data or len(data) > MAX_FILE_BYTES:
-        raise ValueError("文件为空或超过10MB。")
+        raise ValueError("文件为空或超过30MB。")
     if not _UPLOAD_SLOT.acquire(blocking=False):
         raise ValueError("正在解析其他资料，请稍后重试。")
     try:

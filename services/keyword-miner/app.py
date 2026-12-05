@@ -1574,7 +1574,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", 0))
-            body_limit = max(MAX_BODY_BYTES, 16 * 1024 * 1024) if self.path.startswith("/api/ingest") else MAX_BODY_BYTES
+            body_limit = max(MAX_BODY_BYTES, 44 * 1024 * 1024) if self.path.startswith("/api/ingest") else MAX_BODY_BYTES
             if length > body_limit:
                 self._send(413, json.dumps({"error": "请求体过大"}, ensure_ascii=False))
                 return
