@@ -543,26 +543,7 @@ def verify_geo_gate(headers) -> tuple[bool, str]:
         return False, "鉴权服务不可用"
 
 
-def read_upload(filename, b64):
-    try:
-        data = base64.b64decode(b64)
-    except Exception:
-        return ""
-    name = (filename or "").lower()
-    if name.endswith(".docx"):
-        try:
-            from docx import Document
-            doc = Document(io.BytesIO(data))
-            return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
-        except Exception:
-            return ""
-    if name.endswith((".txt", ".md", ".csv", ".json", ".html")):
-        for enc in ("utf-8", "gbk", "latin-1"):
-            try:
-                return data.decode(enc)
-            except Exception:
-                continue
-    return ""
+from upload_reader import read_upload
 
 
 # ---------------- 核心挖掘 ----------------
@@ -1593,7 +1574,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if length > MAX_BODY_BYTES:
+            body_limit = max(MAX_BODY_BYTES, 16 * 1024 * 1024) if self.path.startswith("/api/ingest") else MAX_BODY_BYTES
+            if length > body_limit:
                 self._send(413, json.dumps({"error": "请求体过大"}, ensure_ascii=False))
                 return
             raw = self.rfile.read(length).decode("utf-8") if length else "{}"
@@ -1612,8 +1594,11 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if self.path.startswith("/api/ingest"):
-            text = read_upload(payload.get("filename", ""), payload.get("data", ""))
-            self._send(200, json.dumps({"text": text}, ensure_ascii=False))
+            try:
+                text = read_upload(payload.get("filename", ""), payload.get("data", ""))
+                self._send(200, json.dumps({"text": text}, ensure_ascii=False))
+            except ValueError as exc:
+                self._send(400, json.dumps({"error": str(exc)}, ensure_ascii=False))
             return
 
         if self.path.startswith("/api/export_docx"):

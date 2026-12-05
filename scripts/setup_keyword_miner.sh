@@ -60,6 +60,15 @@ fi
 # 生产用 backend venv；补齐选词服务额外依赖（钉钉加解密）
 "$ROOT/backend/.venv/bin/pip" install -q "pycryptodome>=3.20.0"
 
+# 文档转换与中英文 OCR 均在服务器本地完成。
+if ! command -v libreoffice >/dev/null || ! command -v tesseract >/dev/null; then
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libreoffice-writer libreoffice-impress libreoffice-calc \
+    tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng fonts-noto-cjk
+fi
+"$PY" -m pip install -q -r "$ROOT/services/keyword-miner/upload-requirements.txt"
+
 cp "$UNIT_SRC" "$UNIT_DST"
 systemctl daemon-reload
 systemctl enable geo-keyword-miner
