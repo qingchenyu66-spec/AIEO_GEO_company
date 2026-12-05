@@ -349,6 +349,10 @@ def call_llm(system, user):
         with urllib.request.urlopen(req, timeout=120) as resp:
             obj = json.loads(resp.read().decode("utf-8"))
         return obj["choices"][0]["message"]["content"]
+    except urllib.error.HTTPError as exc:
+        if exc.code == 402:
+            return "ERROR:模型服务账户余额不足，请联系管理员检查 GEO 选词的模型凭据和余额。"
+        return f"ERROR:模型服务请求失败（HTTP {exc.code}）"
     except Exception as e:  # noqa: BLE001
         return "ERROR:" + str(e)
 
@@ -393,6 +397,17 @@ def _host_is_private(hostname: str) -> bool:
     if host.startswith("10.") or host.startswith("192.168.") or host.startswith("169.254."):
         return True
     return False
+
+
+def normalize_website_url(value) -> str:
+    url = str(value or "").strip()
+    if not url:
+        return ""
+    if url.startswith("//"):
+        return "https:" + url
+    if "://" not in url and not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", url):
+        return "https://" + url
+    return url
 
 
 def is_safe_public_http_url(url: str) -> bool:
@@ -488,7 +503,7 @@ def validate_mine_payload(payload):
     company = str(payload.get("company") or "").strip()
     product = str(payload.get("product") or "").strip()
     materials = str(payload.get("materials") or "").strip()
-    web_url = str(payload.get("web_url") or "").strip()
+    web_url = normalize_website_url(payload.get("web_url"))
     if not (company or product or materials or web_url):
         raise ValueError("请至少填写企业名称、产品或客户资料之一")
     if web_url and not is_safe_public_http_url(web_url):
@@ -1087,7 +1102,7 @@ def revise_one_item(payload):
     company = payload.get("company", "")
     product = payload.get("product", "")
     materials = payload.get("materials", "")
-    web_url = str(payload.get("web_url") or "").strip()
+    web_url = normalize_website_url(payload.get("web_url"))
     if web_url and not is_safe_public_http_url(web_url):
         raise ValueError("官网地址不合法或指向内网, 已拒绝抓取")
     web_text = fetch_url_text(web_url) if web_url else ""
@@ -1162,7 +1177,7 @@ def execute_mine(payload):
     company = payload.get("company", "")
     product = payload.get("product", "")
     materials = payload.get("materials", "")
-    web_url = payload.get("web_url", "")
+    web_url = normalize_website_url(payload.get("web_url"))
     web_text = fetch_url_text(web_url) if web_url else ""
     if web_text and not materials:
         materials = "（官网抓取）" + web_text
