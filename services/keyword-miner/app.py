@@ -17,6 +17,10 @@ import re
 import json
 import base64
 import hashlib
+import gzip
+import zlib
+import codecs
+import html
 import hmac
 import time
 import datetime
@@ -479,6 +483,41 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 _SAFE_URL_OPENER = urllib.request.build_opener(_SafeRedirectHandler)
 
 
+def decode_website_response(data, content_encoding="", content_type=""):
+    """Decode compressed response bytes before interpreting the HTML charset."""
+    max_bytes = 2 * 1024 * 1024
+    encoding = str(content_encoding or "").lower().strip()
+    if encoding == "gzip" or data.startswith(b"\x1f\x8b"):
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+            data = stream.read(max_bytes)
+    elif encoding == "deflate":
+        try:
+            data = zlib.decompressobj().decompress(data, max_bytes)
+        except zlib.error:
+            data = zlib.decompressobj(-zlib.MAX_WBITS).decompress(data, max_bytes)
+    elif encoding not in {"", "identity"}:
+        raise ValueError("不支持的网页压缩格式")
+    declared = re.search(r"charset\s*=\s*[\"']?([\w.-]+)", str(content_type), re.I)
+    meta = re.search(rb"charset\s*=\s*[\"']?([\w.-]+)", data[:8192], re.I)
+    candidates = [
+        "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "",
+        declared.group(1) if declared else "",
+        meta.group(1).decode("ascii") if meta else "",
+        "utf-8", "gb18030",
+    ]
+    for charset in candidates:
+        if not charset:
+            continue
+        if charset.lower() in {"gbk", "gb2312"}:
+            charset = "gb18030"
+        try:
+            codecs.lookup(charset)
+            return data.decode(charset)
+        except (UnicodeError, LookupError):
+            continue
+    raise ValueError("无法识别官网文字编码")
+
+
 def fetch_url_text(url, limit=8000):
     if not url or not is_safe_public_http_url(url):
         return ""
@@ -486,10 +525,12 @@ def fetch_url_text(url, limit=8000):
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; GeoMiner/1.0)"})
         with _SAFE_URL_OPENER.open(req, timeout=15) as r:
             # 先截断原始字节, 避免超大页面占满内存
-            raw = r.read(max(limit * 10, 200_000)).decode("utf-8", "ignore")
+            data = r.read(2 * 1024 * 1024)
+            raw = decode_website_response(data, r.headers.get("Content-Encoding", ""), r.headers.get("Content-Type", ""))
         text = re.sub(r"<script[\s\S]*?</script>", " ", raw, flags=re.I)
         text = re.sub(r"<style[\s\S]*?</style>", " ", text, flags=re.I)
-        text = re.sub(r"<[^>]+>", " ", text)
+        text = re.sub(r"<!--[\s\S]*?-->", " ", text)
+        text = html.unescape(re.sub(r"<[^>]+>", " ", text))
         text = re.sub(r"\s+", " ", text).strip()
         return text[:limit]
     except Exception:
