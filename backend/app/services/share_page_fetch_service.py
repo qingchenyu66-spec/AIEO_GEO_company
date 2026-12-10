@@ -339,7 +339,7 @@ def _is_platform_self_url(url: str, page_host: str = "") -> bool:
 
 def _dedupe_refs(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
     for row in rows:
         url = str(row.get("url") or "").strip()
         title = str(row.get("title") or "").strip()
@@ -350,23 +350,56 @@ def _dedupe_refs(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         key = url.split("?", 1)[0]
         if key in seen:
+            # 同一引用可能同时出现在卡片和行内标注中，保留较完整的元数据。
+            for field in ("summary", "publishTime", "site"):
+                if row.get(field) and not seen[key].get(field):
+                    seen[key][field] = row[field]
             continue
-        seen.add(key)
-        out.append(
-            {
+        ref = {
                 "index": len(out) + 1,
                 "url": url,
                 "title": title or site or key,
                 "site": site or None,
-            }
-        )
+        }
+        for field in ("summary", "publishTime"):
+            if row.get(field):
+                ref[field] = row[field]
+        seen[key] = ref
+        out.append(ref)
     return out
+
+
+def _structured_reference_rows(page_html: str) -> list[dict[str, Any]]:
+    """只读取同一个 JSON 对象内的引用字段，避免摘要串到相邻信源。"""
+    rows: list[dict[str, Any]] = []
+    variants = (html.unescape(page_html or ""), _peel_escapes(page_html))
+    for text in variants:
+        for match in re.finditer(r'\{[^{}]{1,30000}\}', text):
+            raw = match.group(0)
+            if '"url"' not in raw or '"title"' not in raw:
+                continue
+            try:
+                obj = json.loads(raw)
+            except (ValueError, TypeError):
+                continue
+            url, title = obj.get("url"), obj.get("title")
+            if not isinstance(url, str) or not isinstance(title, str):
+                continue
+            summary = next((obj[k] for k in ("summary", "snippet", "abstract", "description", "content")
+                            if isinstance(obj.get(k), str) and obj[k].strip()), "")
+            rows.append({
+                "url": url, "title": title,
+                "site": obj.get("sitename") or obj.get("siteName") or obj.get("site") or obj.get("website_name"),
+                "summary": summary[:20000],
+                "publishTime": obj.get("publishTime") or obj.get("publish_time"),
+            })
+    return rows
 
 
 def extract_doubao_references(page_html: str) -> list[dict[str, Any]]:
     """从豆包分享页 HTML 抽取信源（text_card / website_name 片段）。"""
     clean = _peel_escapes(page_html)
-    rows: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = _structured_reference_rows(page_html)
 
     # search_query_result_block.text_card
     for m in re.finditer(
@@ -742,7 +775,8 @@ def extract_json_title_url_references(page_html: str, *, page_host: str = "") ->
     """通用：HTML/SSR JSON 中的 title+url 对（元宝展开引用面板后常见）。"""
     clean = _peel_escapes(page_html)
     clean = clean.replace("\\u0026", "&").replace("\\/", "/")
-    rows: list[dict[str, Any]] = []
+    rows = [row for row in _structured_reference_rows(page_html)
+            if not _is_platform_self_url(row["url"], page_host)]
     for m in re.finditer(
         r'"title"\s*:\s*"([^"]{2,300})"\s*,\s*"url"\s*:\s*"(https?://[^"]+)"',
         clean,

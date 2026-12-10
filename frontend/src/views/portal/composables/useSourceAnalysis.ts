@@ -422,6 +422,9 @@ export function useSourceAnalysis(options?: {
   })
 
   const brandedWebsites = computed(() => aggregateByWebsite(filteredSources.value, brandNameTokens.value))
+  const pendingSourceCount = computed(() => filteredAllSources.value.reduce(
+    (sum, row) => sum + Number(row.recognition_counts?.pending || 0), 0,
+  ))
   const allWebsites = computed(() => aggregateByWebsite(filteredAllSources.value, brandNameTokens.value))
 
   const activeRankWebsites = computed(() => (
@@ -740,6 +743,7 @@ export function useSourceAnalysis(options?: {
     loading,
     datePreset,
     inclusionDateRange,
+    pendingSourceCount,
     platformFilter,
     includeRetired,
     categoryFilter,

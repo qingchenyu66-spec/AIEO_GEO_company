@@ -202,6 +202,7 @@ export type SourceStatRow = {
   latest_time?: string | null
   publish_time?: string | null
   has_exposure?: boolean
+  recognition_counts?: { matched?: number; not_matched?: number; pending?: number }
   category?: string | null
   category_label?: string | null
 }

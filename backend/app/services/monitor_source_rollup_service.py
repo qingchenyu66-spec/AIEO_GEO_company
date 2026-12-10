@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import copy
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -50,9 +51,18 @@ def _merge_url_maps(chunks: list[dict[str, dict[str, Any]]]) -> dict[str, dict[s
                     "questions": list(row.get("questions") or []),
                     "latest_time": row.get("latest_time"),
                     "publish_time": row.get("publish_time"),
+                    "recognition_counts": dict(row.get("recognition_counts") or {}),
+                    "recognition_by_platform": copy.deepcopy(row.get("recognition_by_platform") or {}),
                 }
                 continue
             dest["count"] = int(dest.get("count") or 0) + int(row.get("count") or 0)
+            for status, count in (row.get("recognition_counts") or {}).items():
+                counts = dest["recognition_counts"]
+                counts[status] = counts.get(status, 0) + int(count or 0)
+            for platform, counts in (row.get("recognition_by_platform") or {}).items():
+                target = dest["recognition_by_platform"].setdefault(platform, {})
+                for status, count in counts.items():
+                    target[status] = target.get(status, 0) + int(count or 0)
             if not dest.get("site") and row.get("site"):
                 dest["site"] = row.get("site")
             for platform in row.get("platforms") or []:

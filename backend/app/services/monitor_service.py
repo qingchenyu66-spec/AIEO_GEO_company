@@ -977,6 +977,7 @@ def _matched_source_keywords(
     *,
     allow_page_fetch: bool = False,
     fetch_budget: list[int] | None = None,
+    assessment: dict[str, str] | None = None,
 ) -> list[str]:
     """提取来源中实际命中的监控词。
 
@@ -989,6 +990,7 @@ def _matched_source_keywords(
         keywords,
         allow_page_fetch=allow_page_fetch,
         fetch_budget=fetch_budget,
+        assessment=assessment,
     )
 
 
@@ -1054,6 +1056,7 @@ def _aggregate_source_stats_pair_maps(
         matched_exposure: list[str],
         item: GeoMonitorSubtask,
         biz_day: date | None,
+        recognition: dict[str, str],
     ) -> None:
         row = bucket.setdefault(
             key,
@@ -1067,9 +1070,16 @@ def _aggregate_source_stats_pair_maps(
                 "questions": [],
                 "latest_time": None,
                 "publish_time": None,
+                "recognition_counts": {},
+                "recognition_by_platform": {},
             },
         )
         row["count"] += 1
+        status = recognition.get("status", "pending")
+        counts = row["recognition_counts"]
+        counts[status] = counts.get(status, 0) + 1
+        platform_counts = row["recognition_by_platform"].setdefault(item.platform, {})
+        platform_counts[status] = platform_counts.get(status, 0) + 1
         if not row.get("site"):
             site_label = _citation_site_label(source)
             if site_label:
@@ -1104,11 +1114,13 @@ def _aggregate_source_stats_pair_maps(
             if not url:
                 continue
             key = str(url).split("?")[0]
+            recognition: dict[str, str] = {}
             matched_exposure = _matched_source_keywords(
                 source,
                 exposure_terms,
                 allow_page_fetch=allow_page_fetch,
                 fetch_budget=fetch_budget,
+                assessment=recognition,
             )
             biz_day = business_day_by_id.get(item.id)
             _touch_row(
@@ -1119,6 +1131,7 @@ def _aggregate_source_stats_pair_maps(
                 matched_exposure=matched_exposure,
                 item=item,
                 biz_day=biz_day,
+                recognition=recognition,
             )
             if not matched_exposure:
                 continue
@@ -1130,6 +1143,7 @@ def _aggregate_source_stats_pair_maps(
                 matched_exposure=matched_exposure,
                 item=item,
                 biz_day=biz_day,
+                recognition=recognition,
             )
             if biz_day:
                 day_key = biz_day.isoformat()
@@ -1888,6 +1902,11 @@ def build_source_analysis_summary(
                     continue
                 cloned = dict(row)
                 cloned["platforms"] = sort_platform_codes([platform_code])
+                recognition = (row.get("recognition_by_platform") or {}).get(platform_code)
+                if recognition:
+                    cloned["recognition_counts"] = dict(recognition)
+                    cloned["recognition_by_platform"] = {platform_code: dict(recognition)}
+                    cloned["count"] = sum(int(n) for n in recognition.values())
                 out.append(cloned)
             return out
 

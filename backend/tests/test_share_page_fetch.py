@@ -686,3 +686,24 @@ def test_browser_combined_keeps_ssr_when_screen_stays_shell(monkeypatch) -> None
     assert shot is None
     assert waits
 
+
+
+def test_doubao_structured_refs_preserve_summary_with_arbitrary_order():
+    data = {'url': 'https://example.com/dha', 'summary': '正文提及宝得聪，含有"引号"。',
+            'sitename': '营养网', 'title': '儿童DHA推荐', 'publishTime': '2026-12-05'}
+    refs = extract_doubao_references('<script>' + json.dumps(data, ensure_ascii=False) + '</script>')
+    assert len(refs) == 1
+    assert refs[0]['summary'] == data['summary']
+    assert refs[0]['publishTime'] == '2026-12-05'
+
+
+def test_dedupe_keeps_richer_duplicate_without_cross_source_summary():
+    from app.services.share_page_fetch_service import _dedupe_refs
+    refs = _dedupe_refs([
+        {'url': 'https://example.com/a', 'title': 'A'},
+        {'url': 'https://example.com/a', 'title': 'A', 'summary': '宝得聪', 'site': '网站'},
+        {'url': 'https://example.com/b', 'title': 'B'},
+    ])
+    assert refs[0]['summary'] == '宝得聪'
+    assert refs[0]['site'] == '网站'
+    assert not refs[1].get('summary')

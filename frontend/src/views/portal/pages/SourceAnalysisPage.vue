@@ -34,6 +34,7 @@ const {
   loading,
   datePreset,
   inclusionDateRange,
+  pendingSourceCount,
   platformFilter,
   includeRetired,
   categoryFilter,
@@ -197,6 +198,8 @@ const categoryOptions = [
         <h2>{{ brandAsset?.brand_name || '本品牌' }} · 信源分析</h2>
         <p class="source-hero-note">
           图表默认按<strong>含露出词</strong>统计；下方排行按<strong>引用网站（域名）</strong>聚合。
+          正文无法读取的引用保留在“全部引用”中并标记“待识别”，暂不计入品牌相关统计。
+          <span v-if="pendingSourceCount">当前有 {{ pendingSourceCount }} 次引用待识别。</span>
         </p>
       </div>
       <div v-if="loading && !hasPageContent" class="mini-empty">信源数据加载中…</div>
@@ -421,7 +424,9 @@ const categoryOptions = [
             </div>
             <div class="source-table-tags">
               <i v-for="term in (source.exposure_terms || []).slice(0, 3)" :key="`${source.url}-${term}`" class="is-exposure">{{ term }}</i>
-              <i v-if="!(source.exposure_terms || []).length" class="source-table-muted">—</i>
+              <i v-if="(source.recognition_counts?.pending || 0) > 0" class="source-table-muted"
+                title="部分引用正文未能读取，尚无法确认是否与品牌相关">待识别 {{ source.recognition_counts?.pending }} 次</i>
+              <i v-else-if="!(source.exposure_terms || []).length" class="source-table-muted">—</i>
             </div>
             <strong>{{ source.count }}</strong>
           </div>
