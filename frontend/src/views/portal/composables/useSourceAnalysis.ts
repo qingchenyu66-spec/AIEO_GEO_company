@@ -313,6 +313,7 @@ export function useSourceAnalysis(options?: {
   const loading = ref(false)
   // 2026-07-30 - 信源页勿等整包 monitor/summary - 独立轻接口
   const sourceSummary = ref<SourceAnalysisSummary | null>(null)
+  let summaryRequestId = 0
   // 客户/运营共用周期；运营默认近 30 天，客户默认近 7 天
   const datePreset = ref<SourceDatePreset>('7')
   if (!isCustomerView.value) datePreset.value = '30'
@@ -388,6 +389,7 @@ export function useSourceAnalysis(options?: {
     const keyword = keywordFilter.value.trim().toLowerCase()
     const ignoreCategory = options?.ignoreCategory === true
     return rows.filter(source => {
+      if (platformFilter.value !== 'all' && !(source.platforms || []).includes(platformFilter.value)) return false
       // 2026-08-14 - 日期/平台已由后端按区间重算；前端只留关键词与分类
       const categoryMatched = ignoreCategory
         || categoryFilter.value === 'all'
@@ -638,7 +640,9 @@ export function useSourceAnalysis(options?: {
   })
 
   async function loadSummary(force = false) {
+    const requestId = ++summaryRequestId
     loading.value = true
+    sourceSummary.value = null
     try {
       const previewId = parsePreviewTenantId(route)
       const rawTenant = route.query.tenant_id
@@ -647,18 +651,28 @@ export function useSourceAnalysis(options?: {
       const tenantId = previewId
         ?? (Number.isFinite(queryTenant) ? queryTenant : undefined)
       const range = inclusionDateRange.value
-      sourceSummary.value = await getSourceStats({
+      const requestedPlatform = platformFilter.value
+      const requestedRetired = includeRetired.value
+      const result = await getSourceStats({
         ...(tenantId != null ? { tenant_id: tenantId } : {}),
         start_date: range.startDate,
         end_date: range.endDate,
-        ...(platformFilter.value !== 'all' ? { platform: platformFilter.value } : {}),
-        include_retired: includeRetired.value || undefined,
+        ...(requestedPlatform !== 'all' ? { platform: requestedPlatform } : {}),
+        include_retired: requestedRetired || undefined,
       })
+      // 慢的旧请求不能覆盖已切换的平台/日期，也不能结束新请求的加载状态。
+      if (requestId !== summaryRequestId
+        || requestedPlatform !== platformFilter.value
+        || requestedRetired !== includeRetired.value
+        || range.startDate !== inclusionDateRange.value.startDate
+        || range.endDate !== inclusionDateRange.value.endDate) return
+      sourceSummary.value = result
       void force
     } catch (error: unknown) {
+      if (requestId !== summaryRequestId) return
       ElMessage.error(`信源数据加载失败：${errorMessage(error)}`)
     } finally {
-      loading.value = false
+      if (requestId === summaryRequestId) loading.value = false
     }
   }
 
@@ -732,6 +746,7 @@ export function useSourceAnalysis(options?: {
   })
 
   onUnmounted(() => {
+    summaryRequestId += 1
     window.removeEventListener('resize', refreshCharts)
   })
 
